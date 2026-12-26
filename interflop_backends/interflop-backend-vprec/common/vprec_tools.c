@@ -24,7 +24,9 @@
 #include "interflop/iostream/logger.h"
 #include "vprec_tools.h"
 
+#if !defined(__APPLE__)
 binary128 round_binary128_underflow(binary128 x, int emin,int precision);
+#endif
 double round_binary64_underflow(double x, int emin, int precision);
 float round_binary32_underflow(float x, int emin, int precision);
 int has_underflow_binary32(float x, int emin, int precision);
@@ -157,6 +159,56 @@ inline double round_binary64_normal(double x, int precision) {
   return b64x.f64;
 }
 
+#if defined(__APPLE__)
+/* No binary128 type with clang on macOS arm64: same function as below, with
+ * integer operations on the significand of the binary64.
+ * Rounds x to the nearest multiple of 2^(emin - precision), ties to even. As
+ * below, x from half of the smallest subnormal is rounded to it.
+ */
+inline static double round_binary_denormal(double x, int emin, int precision) {
+  binary64 b64x = {.f64 = x};
+  const uint64_t one = 1;
+  const uint64_t implicit_bit = one << DOUBLE_PMAN_SIZE;
+  const int is_normal = (b64x.ieee.exponent != 0);
+  const int exponent = is_normal ? (int)b64x.ieee.exponent - DOUBLE_EXP_COMP
+                                 : 1 - DOUBLE_EXP_COMP;
+  /* number of low bits of the significand below the smallest subnormal */
+  const int nb_bits = (emin - precision) - (exponent - DOUBLE_PMAN_SIZE);
+  if (nb_bits <= 0) {
+    return x;
+  }
+  if (nb_bits > DOUBLE_PMAN_SIZE + 1) {
+    return 0;
+  }
+
+  uint64_t significand = b64x.ieee.mantissa;
+  if (is_normal) {
+    significand |= implicit_bit;
+  }
+  const uint64_t trailing_bits = significand & ((one << nb_bits) - 1);
+  const uint64_t halfway_point = one << (nb_bits - 1);
+  significand -= trailing_bits;
+  if (significand == 0) {
+    /* x is below the smallest subnormal: possible as has_underflow_binary32
+     * does not see the exponent of the subnormal numbers of the hardware.
+     * No ties to even here, as in round_binary128_underflow. */
+    if (trailing_bits < halfway_point) {
+      return 0;
+    }
+    significand = one << nb_bits;
+  } else if ((trailing_bits > halfway_point) ||
+      ((trailing_bits == halfway_point) && ((significand >> nb_bits) & 1))) {
+    significand += one << nb_bits;
+  }
+
+  /* the implicit bit and the carry are added to the exponent field */
+  const uint64_t sign = b64x.u64 & (one << 63);
+  const uint64_t exponent_field =
+      is_normal ? ((uint64_t)b64x.ieee.exponent - 1) << DOUBLE_PMAN_SIZE : 0;
+  b64x.u64 = sign | (exponent_field + significand);
+  return b64x.f64;
+}
+#else
 inline static int check_if_binary128_needs_rounding(binary128 b128_x,
                                                     int precision) {
   const __uint128_t one = 1;
@@ -253,6 +305,7 @@ inline static double round_binary_denormal(double x, int emin, int precision) {
 
   return b128_x.f128;
 }
+#endif
 
 inline int has_underflow_binary32(float x, int emin, int precision) {
   binary32 b32_x = {.f32 = x};

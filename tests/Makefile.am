@@ -110,7 +110,8 @@ test_det_SOURCES = test_det.cxx
 test_libm_SOURCES = test_libm.cxx
 test_unfusedfma_SOURCES = test_unfusedfma.cxx
 
-VERROU_FLAG = -O0 -g3 -fno-builtin @vg_test_no_avx512f_flag@
+# clang fuses a*b+c by default
+VERROU_FLAG = -O0 -g3 -fno-builtin -ffp-contract=off @vg_test_no_avx512f_flag@
 if HAVE_VERROU_FMA_INTRIN
 VERROU_FLAG += @vg_test_mfma_flag@ -DUSE_VERROU_FMA
 endif

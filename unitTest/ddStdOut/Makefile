@@ -8,6 +8,11 @@ PYTHON=/usr/bin/python3
 REP_LIST=dd.stdout dd.stdout.cpp dd.stdout.empty dd.stdout.debug dd.stdout.debug2 dd.stdout.sqrt dd.stdout.sqrt.listing dd.stdout.regroup dd.task time.png	
 #dd.stdout.emptyBis 
 NBRUN=5
+MULLER_PY=./muller.py
+ifeq ($(shell uname),Darwin)
+# python3 is a launcher on macOS: path of the interpreter itself
+MULLER_PY=$(shell python3 -c 'import os; os.system("ps -o comm= -p %d"%os.getpid())') ./muller.py
+endif
 
 .PHONY: $(REP_LIST)
 all: $(REP_LIST)
@@ -25,7 +30,7 @@ sqrt: sqrt.cxx
 	g++ -O2 -g sqrt.cxx -o sqrt
 
 dd.stdout: exclude.ex 
-	CMD=./muller.py	verrou_dd_stdout --cache=clean --num-threads=5 --nruns=$(NBRUN) --seed=42 ddRun.sh extractOrCmp.py
+	CMD="$(MULLER_PY)" verrou_dd_stdout --cache=clean --num-threads=5 --nruns=$(NBRUN) --seed=42 ddRun.sh extractOrCmp.py
 	./assertDDMuller.py dd.stdout
 
 dd.stdout.cpp: ./muller exclude.ex

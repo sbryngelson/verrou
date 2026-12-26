@@ -8,6 +8,12 @@
 #include <stdlib.h>
 #include <fcntl.h>
 #include <cstdlib>
+#include <cstring>
+#include <cmath>
+#ifdef __APPLE__
+using std::isinf;
+using std::isnan;
+#endif
 #include <iomanip>
 
 #include <float.h>
@@ -16,16 +22,18 @@
 #include <quadmath.h>
 #endif
 
-#if defined(__x86_64__)
-#define myFloat128 __float128
+// macOS arm64: long double is binary64, __float128 is available with GCC only
+#if defined(__x86_64__) || (defined(__APPLE__) && defined(USE_VERROU_QUADMATH))
+#define VERROU_LIBM_WITH_QUADMATH
 #endif
 
-#if defined(__aarch64__)
+#if defined(__x86_64__) || defined(VERROU_LIBM_WITH_QUADMATH)
+#define myFloat128 __float128
+#elif defined(__aarch64__)
 #define myFloat128 long double
 #endif
 
 
-// macOS arm64: long double is binary64, so the rounding error cannot be computed
 #if defined(USE_VERROU_QUADMATH) || (defined(__aarch64__) && !defined(__APPLE__))
 #define INST_VERROU_LIBM
 #endif
@@ -141,6 +149,10 @@ typedef enum libM2parity: size_t {
 } libM2parity_t;
 
 
+#ifdef __APPLE__
+void* darwin_libm_symbol(const char* name); // in darwin_interpose.hxx
+#endif
+
 void load_postfix_sym(void**fctPtr, const char* name, const char* postFix){
   char localName[20];
   const size_t localNameSizeMax=sizeof(localName)-1;
@@ -163,7 +175,11 @@ void load_postfix_sym(void**fctPtr, const char* name, const char* postFix){
     exit(1);
   }
 
+#ifdef __APPLE__
+  (*fctPtr) =darwin_libm_symbol(localName);
+#else
   (*fctPtr) =dlsym(RTLD_NEXT, localName);
+#endif
   if(*fctPtr==NULL){
     //write : to avoid libc
     (void)!write(1, "Problem with function ", sizeof("Problem with function "));
@@ -1256,9 +1272,16 @@ public:
 
 #define STRINGIFY(A) #A
 
+// Name of the function which replaces the function of the libm
+#ifdef __APPLE__
+#define VR_FCT(FCT) vr_interp_##FCT
+#else
+#define VR_FCT(FCT) FCT
+#endif
 
 
-#if defined(__x86_64__)
+
+#if defined(VERROU_LIBM_WITH_QUADMATH)
 #define APPLY_LIBM1_CODE(FCT) return FCT##q(a);
 #define APPLY_LIBM2_CODE(FCT) return FCT##q(a,b);
 #define APPLY_LIBM2INTFP_CODE(FCT) return FCT##q(a,b);
@@ -1280,7 +1303,7 @@ public:
     static libMparity_t getParity(){return function1NameTab[enum##FCT].getParity();}; \
 };									\
   extern "C"{								\
-  double FCT (double a){						\
+  double VR_FCT(FCT) (double a){						\
     const char fctStr[]=STRINGIFY(FCT);					\
     const vr_packArg<double,1> p(a);					\
     const bool isInstrumented=(isInstrumented1(fctStr, enum##FCT,realTypeIndex<double>::index) && VERROU_IS_INSTRUMENTED_DOUBLE); \
@@ -1288,7 +1311,7 @@ public:
     return inst::apply(function1NameTab, fctStr, isInstrumented, p);	\
   }									\
 									\
-  float FCT##f (float a){						\
+  float VR_FCT(FCT##f) (float a){						\
     char fctStr[]=STRINGIFY(FCT##f);					\
     const vr_packArg<float,1> p(a);					\
     const bool isInstrumented=(isInstrumented1(fctStr, enum##FCT,realTypeIndex<float>::index) && VERROU_IS_INSTRUMENTED_FLOAT); \
@@ -1296,7 +1319,7 @@ public:
     return inst::apply(function1NameTab, fctStr, isInstrumented, p);	\
   }									\
 									\
-  long double FCT##l (long double a){					\
+  long double VR_FCT(FCT##l) (long double a){					\
     libMathCounter::incInstrOff(oneReal,enum##FCT, realTypeIndex<long double>::index);\
     return function1NameTab[enum##FCT].apply(a);			\
   }									\
@@ -1305,15 +1328,15 @@ public:
 
 #define DEFINE_INTERP_LIBM1_C_IMPL_UNINST(FCT)				\
   extern "C"{								\
-    float FCT##f (float a){						\
+    float VR_FCT(FCT##f) (float a){						\
       libMathCounter::incInstrOff(oneReal,enum##FCT, realTypeIndex<float>::index); \
       return function1NameTab[enum##FCT].apply(a);			\
     }									\
-    double FCT (double a){						\
+    double VR_FCT(FCT) (double a){						\
       libMathCounter::incInstrOff(oneReal,enum##FCT, realTypeIndex<double>::index); \
       return function1NameTab[enum##FCT].apply(a);			\
     }									\
-    long double FCT##l (long double a){				\
+    long double VR_FCT(FCT##l) (long double a){				\
       libMathCounter::incInstrOff(oneReal,enum##FCT, realTypeIndex<long double>::index); \
       return function1NameTab[enum##FCT].apply(a);			\
     }									\
@@ -1321,15 +1344,15 @@ public:
 
 #define DEFINE_INTERP_LIBM1_C_IMPL_UNINST_COMPLEX(FCT)			\
   extern "C"{								\
-    float _Complex FCT##f (float _Complex a){				\
+    float _Complex VR_FCT(FCT##f) (float _Complex a){				\
       libMathCounter::incInstrOff(oneComplex,enum##FCT, realTypeIndex<float>::index);\
       return function1NameComplexTab[enum##FCT].apply(a);		\
     }									\
-    double _Complex FCT (double _Complex a){				\
+    double _Complex VR_FCT(FCT) (double _Complex a){				\
       libMathCounter::incInstrOff(oneComplex,enum##FCT, realTypeIndex<double>::index);\
       return function1NameComplexTab[enum##FCT].apply(a);		\
     }									\
-    long double _Complex FCT##l (long double _Complex a){		\
+    long double _Complex VR_FCT(FCT##l) (long double _Complex a){		\
       libMathCounter::incInstrOff(oneComplex,enum##FCT, realTypeIndex<long double>::index);\
       return function1NameComplexTab[enum##FCT].apply(a);		\
     }									\
@@ -1345,7 +1368,7 @@ public:
     static libM2parity_t getParity2(){return function2NameTab[enum##FCT].getParity2();}; \
   };									\
   extern "C"{								\
-    double FCT (double a, double b){					\
+    double VR_FCT(FCT) (double a, double b){					\
       const char fctStr[]=STRINGIFY(FCT);				\
       const vr_packArg<double,2> p(a,b);				\
       const bool isInstrumented=isInstrumented2(fctStr, enum##FCT,realTypeIndex<double>::index) && VERROU_IS_INSTRUMENTED_DOUBLE; \
@@ -1353,7 +1376,7 @@ public:
       return inst::apply(function2NameTab, fctStr, isInstrumented, p);	\
     }									\
 									\
-    float FCT##f (float a, float b){					\
+    float VR_FCT(FCT##f) (float a, float b){					\
     const char fctStr[]=STRINGIFY(FCT##f);				\
       const vr_packArg<float,2> p(a,b);					\
       const bool isInstrumented=isInstrumented2(fctStr, enum##FCT,realTypeIndex<float>::index) && VERROU_IS_INSTRUMENTED_FLOAT; \
@@ -1361,7 +1384,7 @@ public:
       return inst::apply(function2NameTab, fctStr, isInstrumented, p);	\
     }									\
 									\
-    long double FCT##l (long double a, long double b){			\
+    long double VR_FCT(FCT##l) (long double a, long double b){			\
       libMathCounter::incInstrOff(twoReal,enum##FCT, realTypeIndex<long double>::index); \
       return function2NameTab[enum##FCT].apply(a,b);			\
     }									\
@@ -1370,15 +1393,15 @@ public:
 
 #define DEFINE_INTERP_LIBM2_C_IMPL_UNINST(FCT)				\
   extern "C"{								\
-    float FCT##f (float a, float b){					\
+    float VR_FCT(FCT##f) (float a, float b){					\
       libMathCounter::incInstrOff(twoReal, enum##FCT, realTypeIndex<float>::index);\
       return function2NameTab[enum##FCT].apply(a,b);			\
     }									\
-    double  FCT (double a, double b){					\
+    double  VR_FCT(FCT) (double a, double b){					\
       libMathCounter::incInstrOff(twoReal, enum##FCT, realTypeIndex<double>::index);\
       return function2NameTab[enum##FCT].apply(a,b);			\
     }									\
-    long double FCT##l (long double a, long double b){			\
+    long double VR_FCT(FCT##l) (long double a, long double b){			\
       libMathCounter::incInstrOff(twoReal, enum##FCT, realTypeIndex<long double>::index);\
       return function2NameTab[enum##FCT].apply(a,b);			\
     }									\
@@ -1391,14 +1414,14 @@ public:
     static __uint64_t getHash(){return enum##FCT; }			\
   };									\
   extern "C"{								\
-  double FCT (int a, double b){						\
+  double VR_FCT(FCT) (int a, double b){						\
     const packargsIntReal<double> p(a,b);				\
     const char fctStr[]=#FCT;						\
     const bool isInstrumented=isInstrumented2IntFP(fctStr, enum##FCT, realTypeIndex<double>::index) && VERROU_IS_INSTRUMENTED_DOUBLE ; \
     typedef instrumentFunction<double,intReal, libMathFunction2IntFP<libmq##FCT,double>, enum##FCT > inst; \
     return inst::apply(function2IntFPNameTab, fctStr, isInstrumented, p);	\
   };									\
-float FCT##f (int a, float b){						\
+float VR_FCT(FCT##f) (int a, float b){						\
   const packargsIntReal<float> p(a,b);				\
   const char fctStr[]=STRINGIFY(FCT##f);				\
   const bool isInstrumented=isInstrumented2IntFP(fctStr, enum##FCT, realTypeIndex<float>::index) && VERROU_IS_INSTRUMENTED_FLOAT ; \
@@ -1406,7 +1429,7 @@ float FCT##f (int a, float b){						\
   return inst::apply(function2IntFPNameTab, fctStr, isInstrumented, p);	\
   }									\
 									\
-   long double FCT##l (int a, long double b){				\
+   long double VR_FCT(FCT##l) (int a, long double b){				\
      libMathCounter::incInstrOff(intReal,enum##FCT, realTypeIndex<long double>::index); \
      return function2IntFPNameTab[enum##FCT].apply(a,b);		\
    }									\
@@ -1415,15 +1438,15 @@ float FCT##f (int a, float b){						\
 
 #define DEFINE_INTERP_LIBM2INTFP_C_IMPL_UNINST(FCT)				\
   extern "C"{								\
-    float FCT##f (int a, float b){					\
+    float VR_FCT(FCT##f) (int a, float b){					\
       libMathCounter::incInstrOff(intReal, enum##FCT, realTypeIndex<float>::index);\
       return function2IntFPNameTab[enum##FCT].apply(a,b);			\
     }									\
-    double  FCT (int a, double b){					\
+    double  VR_FCT(FCT) (int a, double b){					\
       libMathCounter::incInstrOff(intReal, enum##FCT, realTypeIndex<double>::index);\
       return function2IntFPNameTab[enum##FCT].apply(a,b);			\
     }									\
-    long double FCT##l (int a, long double b){			\
+    long double VR_FCT(FCT##l) (int a, long double b){			\
       libMathCounter::incInstrOff(intReal, enum##FCT, realTypeIndex<long double>::index);\
       return function2IntFPNameTab[enum##FCT].apply(a,b);			\
     }									\
@@ -1440,7 +1463,7 @@ float FCT##f (int a, float b){						\
     static __uint64_t getHash(){return enum##FCT; }			\
     };									\
 extern "C"{								\
-    double FCT (double a, double b, double c){					\
+    double VR_FCT(FCT) (double a, double b, double c){					\
       const vr_packArg<double,3> p(a,b,c);				\
       const char fctStr[]=#FCT;						\
       const bool isInstrumented=isInstrumented3(fctStr, enum##FCT,realTypeIndex<double>::index) && VERROU_IS_INSTRUMENTED_DOUBLE ; \
@@ -1448,7 +1471,7 @@ extern "C"{								\
       return inst::apply(function3NameTab, fctStr, isInstrumented, p); \
     }									\
 									\
-    float FCT##f (float a, float b, float c){				\
+    float VR_FCT(FCT##f) (float a, float b, float c){				\
       const vr_packArg<float,3> p(a,b,c);				\
       const char fctStr[]=STRINGIFY(FCT##f);				\
       const bool isInstrumented=isInstrumented3(fctStr, enum##FCT,realTypeIndex<float>::index) && VERROU_IS_INSTRUMENTED_FLOAT ; \
@@ -1456,7 +1479,7 @@ extern "C"{								\
       return inst::apply(function3NameTab, fctStr, isInstrumented, p); \
       }									\
 									\
-    long double FCT##l (long double a, long double b, long double c){	\
+    long double VR_FCT(FCT##l) (long double a, long double b, long double c){	\
      libMathCounter::incInstrOff(threeReal,enum##FCT, realTypeIndex<long double>::index); \
       return function3NameTab[enum##FCT].apply(a,b,c);			\
   }									\
@@ -1465,15 +1488,15 @@ extern "C"{								\
 
 #define DEFINE_INTERP_LIBM3_C_IMPL_UNINST(FCT)				\
   extern "C"{								\
-    float FCT##f (float a, float b, float c){				\
+    float VR_FCT(FCT##f) (float a, float b, float c){				\
       libMathCounter::incInstrOff(threeReal, enum##FCT, realTypeIndex<float>::index);\
       return function3NameTab[enum##FCT].apply(a,b,c);			\
     }									\
-    double  FCT (double a, double b, double c){				\
+    double  VR_FCT(FCT) (double a, double b, double c){				\
       libMathCounter::incInstrOff(threeReal, enum##FCT, realTypeIndex<double>::index);\
       return function3NameTab[enum##FCT].apply(a,b,c);			\
     }									\
-    long double FCT##l (long double a, long double b, long double c){	\
+    long double VR_FCT(FCT##l) (long double a, long double b, long double c){	\
       libMathCounter::incInstrOff(threeReal, enum##FCT, realTypeIndex<long double>::index);\
       return function3NameTab[enum##FCT].apply(a,b,c);			\
     }									\
@@ -1607,6 +1630,9 @@ DEFINE_INTERP_LIBM3_C_IMPL_UNINST(fma)
 #undef DEFINE_INTERP_LIBM3_FMA_C_POST
 #undef DEFINE_INTERP_LIBM3_C_IMPL_UNINST
 
+#ifdef __APPLE__
+#include "darwin_interpose.hxx"
+#else
 void sincos(double x, double* resSin, double* resCos){
   *resSin=sin(x);
   *resCos=cos(x);
@@ -1619,7 +1645,7 @@ void sincosl(long double x, long double* resSin, long double* resCos){
   *resSin=sinl(x);
   *resCos=cosl(x);
 }
-
+#endif
 
 
 vr_RoundingMode stringToRoundingMode(std::string strEnv){

@@ -152,6 +152,33 @@ case "$ARCH_MAX-$VGCONF_OS" in
      AC_MSG_RESULT([no])
      vg_cv_verrou_quadmath=no
   ;;
+  arm64-darwin)
+     # clang has no __float128 : the files which use it are compiled with GCC (Homebrew
+     # or MacPorts) if there is one. Without it, no mcaquad and no --libm=instrumented.
+     vg_cv_verrou_quadmath=no
+     for verrou_cc in $VERROU_QUAD_CC gcc-17 gcc-16 gcc-15 gcc-14 gcc-13 gcc-12 gcc-mp-16 gcc-mp-15 gcc-mp-14 ; do
+        verrou_cxx=`echo "$verrou_cc" | sed -e 's/gcc\(@<:@^/@:>@*\)$/g++\1/'`
+        echo '#include <quadmath.h>' > conftest.cxx
+        echo 'int main(){ __float128 a=0.1; return sinq(a) < 0; }' >> conftest.cxx
+        verrou_quad_a=`$verrou_cc -print-file-name=libquadmath.a 2>/dev/null`
+        verrou_gcc_a=`$verrou_cc -print-libgcc-file-name 2>/dev/null`
+        if test -f "$verrou_quad_a" && test -f "$verrou_gcc_a" \
+           && $verrou_cxx conftest.cxx "$verrou_quad_a" -o conftest$EXEEXT >/dev/null 2>&1 ; then
+           vg_cv_verrou_quadmath=yes
+           VERROU_QUAD_CC="$verrou_cc"
+           VERROU_QUAD_CXX="$verrou_cxx"
+           VERROU_QUADMATH_A="$verrou_quad_a"
+           VERROU_LIBGCC_A="$verrou_gcc_a"
+           break
+        fi
+     done
+     rm -f conftest.cxx conftest$EXEEXT
+     if test "$vg_cv_verrou_quadmath" = yes; then
+        AC_MSG_RESULT([yes (with $VERROU_QUAD_CC)])
+     else
+        AC_MSG_RESULT([no (GCC not found, see VERROU_QUAD_CC)])
+     fi
+  ;;
   *)
   vg_cv_verrou_quadmath=no
   ;;
@@ -160,6 +187,11 @@ case "$ARCH_MAX-$VGCONF_OS" in
 fi
 
 AM_CONDITIONAL([HAVE_VERROU_QUADMATH], test x$vg_cv_verrou_quadmath = xyes,[])
+AM_CONDITIONAL([VERROU_GCC_INTERLIBM], test x$vg_cv_verrou_quadmath = xyes -a x$VGCONF_OS = xdarwin)
+AC_ARG_VAR([VERROU_QUAD_CC], [macOS: GCC used by verrou for the files with __float128])
+AC_SUBST(VERROU_QUAD_CXX)
+AC_SUBST(VERROU_QUADMATH_A)
+AC_SUBST(VERROU_LIBGCC_A)
 AC_SUBST(vg_cv_verrou_quadmath)
 
 #--enable-verrou-vprec for exact operation

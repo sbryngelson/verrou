@@ -48,7 +48,11 @@ check "generated rules"      "excl excl excl"    "$(cat gen.exclude)"
 
 # a libm function listed by the user (counted rule) is still excluded by the
 # automatic rule of the libm (not counted): the counters do not change
-LIBM=$(ldd $PROG | awk '/libm\./{print $3}' | xargs readlink -f)
+if [ "$(uname)" = Darwin ]; then
+    LIBM=/usr/lib/system/libsystem_m.dylib   # in the shared cache: not a file
+else
+    LIBM=$(ldd $PROG | awk '/libm\./{print $3}' | xargs readlink -f)
+fi
 counters() { grep -E "^==[0-9]+==  (add|mul|sub|div) " verrou.log | sed 's/^==[0-9]*==//'; }
 printf "# none\n" > rules.exclude
 $VALGRIND --tool=verrou --exclude=rules.exclude $PROG > /dev/null 2> verrou.log

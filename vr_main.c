@@ -2015,9 +2015,9 @@ static void vr_post_clo_init(void)
   }
 
 
-#if defined(VGO_darwin)
+#if defined(VGO_darwin) && !defined(USE_VERROU_QUADMATH)
   if( vr.loadInterLibm ){
-    VG_(umsg)("--libm=instrumented is not available on macOS: there is no floating-point type wider than double to compute the rounding error of the libm functions\n");
+    VG_(umsg)("--libm=instrumented is not available: on macOS verrou must be configured with a GCC providing libquadmath (see README_macOS.md)\n");
     VG_(exit)(1);
   }
 #endif

@@ -15,6 +15,11 @@ From the root of the patched Valgrind tree, which contains this directory as `ve
 Requirements: Xcode, and autoconf and automake from Homebrew. If `xcrun
 --show-sdk-version` fails, select a complete Xcode with `DEVELOPER_DIR`.
 
+Optional: GCC (`brew install gcc`). clang has no 128-bit floating-point type on
+macOS, so the files which need it are compiled with GCC. Without GCC, the
+`mcaquad` backend and `--libm=instrumented` are not available. `configure` looks
+for `gcc-12` to `gcc-17`; another one can be given with `VERROU_QUAD_CC`.
+
 ## Use
 
     source inst/env.sh
@@ -26,17 +31,20 @@ Compile the program with `-g`. The first run of a program also creates its
 
 ## Differences with Linux
 
-- `--libm=instrumented` is refused: there is no type wider than `double` to
-  compute the rounding error of the libm functions.
-- The `mcaquad` backend is not available (no quadmath). `verrou`, `vprec` and
-  `checkdenorm` are.
 - `libsystem_m` (libm) and `libsystem_c` are excluded by default. The `printf` and
   `strtod` of macOS use floating-point operations, so without this exclusion the
   displayed results are perturbed too. `--libm=manual_exclude` removes it.
+- With `--libm=instrumented`, the libm functions are replaced with the interposition
+  of dyld. `long double` is `double` on this platform: `sinl` is counted and
+  instrumented as `sin`. It is available for arm64 programs, not for the arm64e
+  programs of the system (`/bin`, `/usr/bin`).
 - Clang fuses `a*b+c` into an FMA by default. Use `-ffp-contract=off` to compare
   with a build without FMA.
-- Programs which use the SME instructions stop with SIGILL. This concerns
-  Accelerate (BLAS, LAPACK) for matrices which are not small, so also the NumPy
-  wheels for macOS 14 and later. Use OpenBLAS; for NumPy:
-
-      uv pip install --python-platform aarch64-apple-darwin numpy
+- Valgrind does not decode the SME and AMX instructions. They are hidden from the
+  program, so that Accelerate (BLAS, LAPACK, and NumPy which uses them) selects its
+  NEON code: Verrou perturbs this code, not the one used outside of Valgrind. A
+  program which executes SME instructions without a test of the CPU stops with
+  SIGILL.
+- `python3` (Homebrew and `/usr/bin`) is a launcher which starts another program.
+  Use `--trace-children=yes`, or the interpreter of a `uv` environment.
+- The code running on the GPU (Metal) is not instrumented.

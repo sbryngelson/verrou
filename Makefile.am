@@ -163,11 +163,19 @@ VERROU_FLAG_CXX += -DUSE_VERROU_SQRT
 VERROU_FLAG_C   += -DUSE_VERROU_SQRT
 endif
 
+VERROU_QUAD_OBJS =
+VERROU_QUAD_LIBS =
 if HAVE_VERROU_QUADMATH
+if VGCONF_OS_IS_DARWIN
+# clang has no __float128: these files are compiled with GCC
+VERROU_QUAD_OBJS += darwin/quad-interflop_mcaquad.o darwin/quad-fmaqApprox.o
+VERROU_QUAD_LIBS += @VERROU_LIBGCC_A@
+else
 VERROU_SOURCES_COMMON+= \
 	interflop_backends/backend_mcaquad/interflop_mcaquad.c\
 	interflop_backends/backend_mcaquad/common/fmaqApprox.c
 VERROU_LD       += -lquadmath
+endif
 VERROU_FLAG_CXX +=  -DUSE_VERROU_QUADMATH
 VERROU_FLAG_C   +=  -DUSE_VERROU_QUADMATH
 
@@ -239,8 +247,10 @@ verrou_@VGCONF_ARCH_PRI@_@VGCONF_OS@_CFLAGS       = \
 verrou_@VGCONF_ARCH_PRI@_@VGCONF_OS@_CXXFLAGS     = \
 	$(VERROU_FLAG_CXX)
 verrou_@VGCONF_ARCH_PRI@_@VGCONF_OS@_DEPENDENCIES = \
+	$(VERROU_QUAD_OBJS) \
 	$(TOOL_DEPENDENCIES_@VGCONF_PLATFORM_PRI_CAPS@)
 verrou_@VGCONF_ARCH_PRI@_@VGCONF_OS@_LDADD        = \
+	$(VERROU_QUAD_OBJS) $(VERROU_QUAD_LIBS) \
 	$(TOOL_LDADD_@VGCONF_PLATFORM_PRI_CAPS@)
 verrou_@VGCONF_ARCH_PRI@_@VGCONF_OS@_LDFLAGS      = \
 	$(TOOL_LDFLAGS_@VGCONF_PLATFORM_PRI_CAPS@)
@@ -297,6 +307,43 @@ endif
 
 VERROUINTERLIBM_SOURCES_COMMON = Interlibmath/interlibmath.cxx Interlibmath/stacktrace.cxx  interflop_backends/backend_mcaquad/common/tinymt64.c
 
+if VERROU_GCC_INTERLIBM
+# macOS: compiled and linked with GCC, for __float128 (libquadmath is static)
+VERROU_GCC_MIN_VERS = $(subst -mmacos-,-mmacosx-,@CLANG_OS_MIN_VERS_ARG@)
+VERROU_GCC_FLAGS = $(VERROU_GCC_MIN_VERS) -I. -I$(srcdir) -O2 -g -fPIC -ffp-contract=off \
+	$(AM_CPPFLAGS_@VGCONF_PLATFORM_PRI_CAPS@)
+VERROU_INTERLIBM_OBJS = darwin/quad-interlibmath.o darwin/quad-stacktrace.o
+
+vgpreload_verrou_@VGCONF_ARCH_PRI@_@VGCONF_OS@_so_SOURCES = \
+	interflop_backends/backend_mcaquad/common/tinymt64.c
+vgpreload_verrou_@VGCONF_ARCH_PRI@_@VGCONF_OS@_so_CFLAGS  = \
+	$(AM_CFLAGS_@VGCONF_PLATFORM_PRI_CAPS@) -fPIC
+vgpreload_verrou_@VGCONF_ARCH_PRI@_@VGCONF_OS@_so_LDADD   = \
+	$(VERROU_INTERLIBM_OBJS) @VERROU_QUADMATH_A@
+vgpreload_verrou_@VGCONF_ARCH_PRI@_@VGCONF_OS@_so_DEPENDENCIES = \
+	$(VERROU_INTERLIBM_OBJS)
+vgpreload_verrou_@VGCONF_ARCH_PRI@_@VGCONF_OS@_so_LINK = \
+	$(VERROU_QUAD_CXX) -dynamiclib -static-libstdc++ -static-libgcc \
+	$(VERROU_GCC_MIN_VERS) -o $@
+
+darwin/quad-interflop_mcaquad.o: interflop_backends/backend_mcaquad/interflop_mcaquad.c interflop_backends/backend_mcaquad/mcalib.c
+	$(MKDIR_P) darwin
+	$(VERROU_QUAD_CC) $(VERROU_GCC_FLAGS) $(subst -mmacos-,-mmacosx-,$(VERROU_FLAG_C)) -fno-builtin -fno-stack-protector -c -o $@ $(srcdir)/interflop_backends/backend_mcaquad/interflop_mcaquad.c
+
+darwin/quad-fmaqApprox.o: interflop_backends/backend_mcaquad/common/fmaqApprox.c
+	$(MKDIR_P) darwin
+	$(VERROU_QUAD_CC) $(VERROU_GCC_FLAGS) $(subst -mmacos-,-mmacosx-,$(VERROU_FLAG_C)) -fno-builtin -fno-stack-protector -c -o $@ $(srcdir)/interflop_backends/backend_mcaquad/common/fmaqApprox.c
+
+darwin/quad-interlibmath.o: Interlibmath/interlibmath.cxx Interlibmath/darwin_interpose.hxx
+	$(MKDIR_P) darwin
+	$(VERROU_QUAD_CXX) $(VERROU_GCC_FLAGS) -DLIBMATHINTERP $(subst -mmacos-,-mmacosx-,$(VERROU_FLAG_CXX)) -I../include -fno-builtin -c -o $@ $(srcdir)/Interlibmath/interlibmath.cxx
+
+darwin/quad-stacktrace.o: Interlibmath/stacktrace.cxx
+	$(MKDIR_P) darwin
+	$(VERROU_QUAD_CXX) $(VERROU_GCC_FLAGS) -DLIBMATHINTERP $(subst -mmacos-,-mmacosx-,$(VERROU_FLAG_CXX)) -I../include -c -o $@ $(srcdir)/Interlibmath/stacktrace.cxx
+
+CLEANFILES = $(VERROU_QUAD_OBJS) $(VERROU_INTERLIBM_OBJS)
+else
 vgpreload_verrou_@VGCONF_ARCH_PRI@_@VGCONF_OS@_so_SOURCES      = \
 	$(VERROUINTERLIBM_SOURCES_COMMON)
 
@@ -310,6 +357,7 @@ vgpreload_verrou_@VGCONF_ARCH_PRI@_@VGCONF_OS@_so_LDFLAGS      = \
 	-static-libstdc++ -lm \
 	$(subst -nodefaultlibs,,$(PRELOAD_LDFLAGS_@VGCONF_PLATFORM_PRI_CAPS@))
 vgpreload_verrou_@VGCONF_ARCH_PRI@_@VGCONF_OS@_so_LDADD  =  -ldl $(VERROU_LD)
+endif
 
 #----------------------------------------------------------------------------
 # verrouUnbuffered.so
@@ -320,8 +368,11 @@ vgpreload_verrou_@VGCONF_ARCH_PRI@_@VGCONF_OS@_so_LDADD  =  -ldl $(VERROU_LD)
 VERROU_CLIENT_LIB_CFLAGS = $(subst -arch arm64e,-arch arm64 -arch arm64e,$(AM_CFLAGS_PSO_@VGCONF_PLATFORM_PRI_CAPS@))
 if VGCONF_OS_IS_DARWIN
 VERROU_CLIENT_LIB_LDFLAGS = -arch arm64 -arch arm64e @CLANG_OS_MIN_VERS_ARG@
+# the programs linked with the library find it without DYLD_LIBRARY_PATH
+VERROU_TASK_INSTALL_NAME = -install_name $(pkglibdir)/libverrouTask.so
 else
 VERROU_CLIENT_LIB_LDFLAGS =
+VERROU_TASK_INSTALL_NAME =
 endif
 
 verrouUnbuffereddir = $(pkglibdir)
@@ -392,4 +443,4 @@ libverrouTask_so_CPPFLAGS     = \
 	$(subst -Wold-style-declaration,,\
 	$(subst -Wmissing-prototypes,,$(AM_CPPFLAGS@VGCONF_PLATFORM_PRI_CAPS@) $(VERROU_CLIENT_LIB_CFLAGS))))))\
 	-I../include
-libverrouTask_so_LDFLAGS      = -static-libstdc++ $(PRELOADTASK) $(VERROU_CLIENT_LIB_LDFLAGS)
+libverrouTask_so_LDFLAGS      = -static-libstdc++ $(PRELOADTASK) $(VERROU_CLIENT_LIB_LDFLAGS) $(VERROU_TASK_INSTALL_NAME)

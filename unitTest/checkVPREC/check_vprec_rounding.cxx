@@ -7,6 +7,7 @@
 #include <inttypes.h>
 
 #include <climits>
+#include <cmath>
 #include "verrou.h"
 
 #include "fpPropImpl.c"
