@@ -47,4 +47,12 @@ Compile the program with `-g`. The first run of a program also creates its
   SIGILL.
 - `python3` (Homebrew and `/usr/bin`) is a launcher which starts another program.
   Use `--trace-children=yes`, or the interpreter of a `uv` environment.
+- As on Linux, the core of NumPy (`_multiarray_umath`: `np.sum`, `a+b`, `np.exp`,
+  ...) is excluded by default; the BLAS and LAPACK calls are perturbed. To perturb
+  it too, use `--libm=manual_exclude --exclude=FILE` with these lines in `FILE`
+  (separated by a tabulation):
+
+      *	*/libsystem_m.dylib
+      *	*/libsystem_c.dylib
+
 - The code running on the GPU (Metal) is not instrumented.
