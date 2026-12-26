@@ -6,14 +6,22 @@ which are commits of its `verrou-port` branch.
 
 ## Build
 
-From the root of the patched Valgrind tree, which contains this directory as `verrou/`:
+Verrou is a tool of Valgrind: both are built together. This repository goes in the
+directory `verrou/` of the Valgrind tree, which already contains the Verrou patches.
 
+    brew install autoconf automake m4 gcc
+    git clone -b verrou-port https://github.com/sbryngelson/valgrind-macos.git verrou-macos
+    cd verrou-macos
+    git clone -b macos-arm64 https://github.com/sbryngelson/verrou.git verrou
     ./autogen.sh
     ./configure --enable-only64bit --prefix=$PWD/inst
     make -j6 && make install
 
-Requirements: Xcode, and autoconf and automake from Homebrew. If `xcrun
---show-sdk-version` fails, select a complete Xcode with `DEVELOPER_DIR`.
+Requirements: the command line tools (`xcode-select --install`) or Xcode, and
+autoconf, automake and m4 from Homebrew. If `xcrun --show-sdk-version` fails,
+select a complete Xcode with `DEVELOPER_DIR`.
+
+Tested on an M5 Pro (macOS 27.3) and an M1 Pro (macOS 27.3.1).
 
 Optional: GCC (`brew install gcc`). clang has no 128-bit floating-point type on
 macOS, so the files which need it are compiled with GCC. Without GCC, the
