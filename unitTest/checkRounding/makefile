@@ -22,6 +22,12 @@ include ../flag.mk
 FLAGS1 = $(FLAGS) $(DEBUGFLAGS) -DTEST_SSE
 FLAGS2 = $(FLAGS) $(NATIVEFLAGS) -DTEST_SSE $(FMA_FLAG)
 
+# valgrind runs dsymutil at the first execution: the output of this run would differ
+DSYMUTIL=@true
+ifeq ($(shell uname),Darwin)
+DSYMUTIL=dsymutil
+endif
+
 .PHONY: run run1 run2
 
 
@@ -35,9 +41,11 @@ run2: $(EXEC2)
 
 $(EXEC1): $(SOURCE)
 	$(CXX) $(FLAGS1) -o $(EXEC1) $(SOURCE)
+	$(DSYMUTIL) $(EXEC1)
 
 $(EXEC2): $(SOURCE)
 	$(CXX) $(FLAGS2) -o $(EXEC2) $(SOURCE)
+	$(DSYMUTIL) $(EXEC2)
 
 clean:
 	rm $(EXEC1) $(EXEC2)
