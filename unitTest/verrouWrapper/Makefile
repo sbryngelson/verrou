@@ -8,6 +8,8 @@ all: run_check
 
 prog: prog.c
 	gcc -O1 -o $@ $<
+# otherwise run by valgrind at the first execution, with an additional output
+	if [ "$$(uname)" = Darwin ]; then dsymutil $@; fi
 
 run_check: prog
 	./check.sh ./prog
