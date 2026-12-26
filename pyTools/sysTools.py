@@ -1,3 +1,4 @@
+import sys
 import gzip
 import copy
 import os
@@ -40,6 +41,10 @@ def getoutput(cmd, stderr=subprocess.STDOUT):
 
 #code coming from verificarlo : https://github.com/verificarlo/verificarlo/blob/master/src/tools/ddebug/main.py
 def disable_ASLR():
+    # macOS: no personality(). The client addresses are chosen by valgrind, and the
+    # system libraries keep the same addresses until the next reboot.
+    if sys.platform == "darwin":
+        return
     import ctypes
     import ctypes.util
     # We call personality(ADDR_NO_RANDOMIZE) to disable ASLR, so that addresses during reference run

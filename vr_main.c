@@ -45,6 +45,9 @@ extern Bool VG_(get_fnname_raw) ( DiEpoch ep, Addr a, const HChar** buf );
 
 //#include "coregrind/pub_core_libcfile.h"
 #include "pub_tool_libcfile.h"
+#if defined(VGO_darwin)
+#include "pub_tool_vkiscnums.h"
+#endif
 extern Bool VG_(resolve_filename) ( Int fd, const HChar** buf );
 
 #include "vr_exclude_back.h"
@@ -2012,6 +2015,12 @@ static void vr_post_clo_init(void)
   }
 
 
+#if defined(VGO_darwin)
+  if( vr.loadInterLibm ){
+    VG_(umsg)("--libm=instrumented is not available on macOS: there is no floating-point type wider than double to compute the rounding error of the libm functions\n");
+    VG_(exit)(1);
+  }
+#endif
   if( vr.loadInterLibm && (vr.backend!=vr_verrou)){
      if ((vr.backend==vr_checkdenorm) && (vr.roundingMode==VR_NEAREST || vr.roundingMode==VR_NATIVE ) ){
         VR_UMSG_CONF("Backend checkdenorm with NEAREST and NATIVE rounding mode is experimental");
@@ -2019,6 +2028,12 @@ static void vr_post_clo_init(void)
         VG_(tool_panic)("--libm=instrumented is only compatible with verrou backend");
      }
   }
+
+#if defined(VGO_darwin)
+  if(vr.excludeDetect){
+     vr_addDarwinObjects(&vr.exclude);
+  }
+#endif
 
   if(vr.excludePython){
      vr_addPythonSymbols(&vr.exclude);
@@ -2112,7 +2127,27 @@ void vr_pre_syscall(ThreadId tid, UInt syscallno,
                     UWord* args, UInt nArgs){
 }
 
-#if defined(VGA_amd64)
+#if defined(VGO_darwin)
+#define VR_OPEN_AT_SYSCALLNO __NR_openat
+#define VR_WRITE_SYSCALLNO __NR_write
+#define VR_WRITEV_SYSCALLNO __NR_writev
+#define VR_OPEN_SYSCALLNO __NR_open
+#define VR_CLOSE_SYSCALLNO __NR_close
+#define VR_CREAT_SYSCALLNO __NR_open //no creat syscall: the libc uses open
+
+//the libc uses the _nocancel variant of the syscalls in the stdio functions
+static UInt vr_canonical_syscallno(UInt syscallno){
+   switch(syscallno){
+   case __NR_open_nocancel:   return __NR_open;
+   case __NR_openat_nocancel: return __NR_openat;
+   case __NR_write_nocancel:  return __NR_write;
+   case __NR_writev_nocancel: return __NR_writev;
+   case __NR_close_nocancel:  return __NR_close;
+   default:                   return syscallno;
+   }
+}
+
+#elif defined(VGA_amd64)
 #define VR_OPEN_AT_SYSCALLNO 257
 #define VR_WRITE_SYSCALLNO 1
 #define VR_WRITEV_SYSCALLNO 20
@@ -2153,6 +2188,9 @@ static void vr_IOmatch_checkmatch_in_iovec(const struct vki_iovec* iov, Int iovc
 static
 void vr_post_syscall(ThreadId tid, UInt syscallno,
                      UWord* args, UInt nArgs, SysRes res){
+#if defined(VGO_darwin)
+   syscallno=vr_canonical_syscallno(syscallno);
+#endif
    if(vr.excludeDetect){
       //   if(syscallno==VR_OPEN_AT_SYSCALLNO){//openat
       if( (syscallno==VR_OPEN_AT_SYSCALLNO) || (syscallno==VR_OPEN_SYSCALLNO)){//syscall openat open

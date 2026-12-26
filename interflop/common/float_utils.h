@@ -224,7 +224,7 @@ static inline double _fast_pow2_binary64(const int exp) {
 /* Returns 2^exp for binary128 */
 /* Fast function that implies no overflow neither underflow */
 static inline _Float128 _fast_pow2_binary128(const int exp) {
-  binary128 b128 = {.f128 = 0.0Q};
+  binary128 b128 = {.f128 = 0};
   b128.ieee128.exponent = exp + QUAD_EXP_COMP;
   return b128.f128;
 }

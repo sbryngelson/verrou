@@ -2,6 +2,9 @@
 #define __FLOAT_STRUCT_H_
 
 #include "float_const.h"
+#if defined(__APPLE__)
+#include <bits/floatn.h>
+#endif
 #include <stdint.h>
 #include <stdlib.h>
 

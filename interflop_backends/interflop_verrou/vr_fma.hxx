@@ -100,7 +100,7 @@ inline float vr_fma<float>(const float& a, const float& b, const float& c){
   float res;
   __asm__(
 	  "fmadd %s0, %s1, %s2, %s3":
-	  "=x"(res): "x"(a),"x"(b),"x"(c)
+	  "=w"(res): "w"(a),"w"(b),"w"(c)
 	  );
   return res;
 }

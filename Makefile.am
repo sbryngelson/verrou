@@ -69,13 +69,17 @@ ${completion_dir}/bash_completion_verrou_dd_metamodel:
 install-exec-local:${completion_scripts}
 	mkdir -p $(DESTDIR)${pkgpythondir}
 	touch $(DESTDIR)${pkgpythondir}/__init__.py
-	install -t $(DESTDIR)${prefix} -m 644 env.sh
-	install -t $(DESTDIR)${verrouUnbuffereddir} verrouUnbuffered.so
-	install -t $(DESTDIR)${verrouCbindingDir} verrouCBinding.so
-	install -t $(DESTDIR)${verrouTaskDir} libverrouTask.so
-	install -t $(DESTDIR)${verrouExtendStdoutPrecisionDir} verrouExtendStdoutPrecision.so
+	install -m 644 env.sh $(DESTDIR)${prefix}
+	mkdir -p $(DESTDIR)${verrouUnbuffereddir}
+	install verrouUnbuffered.so $(DESTDIR)${verrouUnbuffereddir}
+	mkdir -p $(DESTDIR)${verrouCbindingDir}
+	install verrouCBinding.so $(DESTDIR)${verrouCbindingDir}
+	mkdir -p $(DESTDIR)${verrouTaskDir}
+	install libverrouTask.so $(DESTDIR)${verrouTaskDir}
+	mkdir -p $(DESTDIR)${verrouExtendStdoutPrecisionDir}
+	install verrouExtendStdoutPrecision.so $(DESTDIR)${verrouExtendStdoutPrecisionDir}
 	mkdir -p $(DESTDIR)${completion_install_dir}
-	install -m 644 -t $(DESTDIR)${completion_install_dir} ${completion_scripts}
+	install -m 644 ${completion_scripts} $(DESTDIR)${completion_install_dir}
 
 #----------------------------------------------------------------------------
 # verrou-<platform>
@@ -96,8 +100,8 @@ clean: clean_generated
 
 clean_generated:
 	rm -f ${VR_GENERATED_FILE}
-	find -name "*.o" -exec rm \{\} \;
-	find -name "*.so" -exec rm \{\} \;
+	find . -name "*.o" -exec rm \{\} \;
+	find . -name "*.so" -exec rm \{\} \;
 
 vr_gen_wrappers.h: generateWrappers.py generateOperatorNames.py vr_interp_operator_template_cast.h vr_interp_operator_template_1args.h vr_interp_operator_template_2args.h vr_interp_operator_template_3args.h
 	./generateWrappers.py
@@ -140,6 +144,14 @@ VERROU_FLAG_C = @vg_test_no_avx512f_flag@ -march=native -ffp-contract=off
 # Enable c++11 for std::uint64_t
 VERROU_FLAG_CXX += @vg_test_no_avx512f_flag@ -fno-exceptions -fno-rtti -std=c++11 -march=native -ffp-contract=off
 VERROU_LD =
+
+# macOS: headers missing in its libc (argp.h, bits/floatn.h)
+# and fpclassify for the tool, which is not linked with it
+if VGCONF_OS_IS_DARWIN
+VERROU_FLAG_CXX += -I$(srcdir)/darwin
+VERROU_FLAG_C   += -I$(srcdir)/darwin
+VERROU_SOURCES_COMMON += darwin/fpclassify.c
+endif
 
 # We use the test of fma normally use to configure check
 if HAVE_VERROU_FMA_INTRIN
@@ -302,6 +314,16 @@ vgpreload_verrou_@VGCONF_ARCH_PRI@_@VGCONF_OS@_so_LDADD  =  -ldl $(VERROU_LD)
 #----------------------------------------------------------------------------
 # verrouUnbuffered.so
 #----------------------------------------------------------------------------
+# Flags of the libraries loaded or linked by the client programs. On macOS the
+# valgrind preloads are arm64e. Here arm64 is required by the client programs, and
+# arm64e by the programs of the system (/bin/bash, /usr/bin/python3).
+VERROU_CLIENT_LIB_CFLAGS = $(subst -arch arm64e,-arch arm64 -arch arm64e,$(AM_CFLAGS_PSO_@VGCONF_PLATFORM_PRI_CAPS@))
+if VGCONF_OS_IS_DARWIN
+VERROU_CLIENT_LIB_LDFLAGS = -arch arm64 -arch arm64e @CLANG_OS_MIN_VERS_ARG@
+else
+VERROU_CLIENT_LIB_LDFLAGS =
+endif
+
 verrouUnbuffereddir = $(pkglibdir)
 noinst_PROGRAMS += verrouUnbuffered.so
 
@@ -310,8 +332,8 @@ VERROUUNBUFFERED_SOURCES_COMMON = unbufferPrintf.c
 verrouUnbuffered_so_SOURCES      = \
 	$(VERROUUNBUFFERED_SOURCES_COMMON)
 verrouUnbuffered_so_CPPFLAGS     = \
-	$(subst -Wstrict-prototypes,,$(AM_CPPFLAGS@VGCONF_PLATFORM_PRI_CAPS@)) $(AM_CFLAGS_PSO_@VGCONF_PLATFORM_PRI_CAPS@)
-verrouUnbuffered_so_LDFLAGS      = $(PRELOAD_LDFLAGS_@VGCONF_PLATFORM_PRI_CAPS@)
+	$(subst -Wstrict-prototypes,,$(AM_CPPFLAGS@VGCONF_PLATFORM_PRI_CAPS@)) $(VERROU_CLIENT_LIB_CFLAGS)
+verrouUnbuffered_so_LDFLAGS      = $(PRELOAD_LDFLAGS_@VGCONF_PLATFORM_PRI_CAPS@) $(VERROU_CLIENT_LIB_LDFLAGS)
 
 
 #----------------------------------------------------------------------------
@@ -329,8 +351,8 @@ verrouExtendStdoutPrecision_so_CPPFLAGS     = \
 	$(subst -Wmissing-declarations,,\
 	$(subst -Wmissing-parameter-type,,\
 	$(subst -Wold-style-declaration,,\
-	$(subst -Wmissing-prototypes,,$(AM_CPPFLAGS@VGCONF_PLATFORM_PRI_CAPS@) $(AM_CFLAGS_PSO_@VGCONF_PLATFORM_PRI_CAPS@))))))
-verrouExtendStdoutPrecision_so_LDFLAGS      =  $(subst -nodefaultlibs,,$(PRELOAD_LDFLAGS_@VGCONF_PLATFORM_PRI_CAPS@))
+	$(subst -Wmissing-prototypes,,$(AM_CPPFLAGS@VGCONF_PLATFORM_PRI_CAPS@) $(VERROU_CLIENT_LIB_CFLAGS))))))
+verrouExtendStdoutPrecision_so_LDFLAGS      =  $(subst -nodefaultlibs,,$(PRELOAD_LDFLAGS_@VGCONF_PLATFORM_PRI_CAPS@)) $(VERROU_CLIENT_LIB_LDFLAGS)
 #Suppression of -nodefaultlibs is required to avoid error with program written without C++
 verrouExtendStdoutPrecision_so_LDADD      = -ldl
 
@@ -345,8 +367,8 @@ VERROUCBINDING_SOURCES_COMMON = pyWrapper/verrouCBinding.c
 
 verrouCBinding_so_SOURCES      = $(VERROUCBINDING_SOURCES_COMMON)
 verrouCBinding_so_CPPFLAGS     = \
-	$(AM_CPPFLAGS@VGCONF_PLATFORM_PRI_CAPS@) $(AM_CFLAGS_PSO_@VGCONF_PLATFORM_PRI_CAPS@)
-verrouCBinding_so_LDFLAGS      = $(PRELOAD_LDFLAGS_@VGCONF_PLATFORM_PRI_CAPS@)
+	$(AM_CPPFLAGS@VGCONF_PLATFORM_PRI_CAPS@) $(VERROU_CLIENT_LIB_CFLAGS)
+verrouCBinding_so_LDFLAGS      = $(PRELOAD_LDFLAGS_@VGCONF_PLATFORM_PRI_CAPS@) $(VERROU_CLIENT_LIB_LDFLAGS)
 
 
 #----------------------------------------------------------------------------
@@ -368,6 +390,6 @@ libverrouTask_so_CPPFLAGS     = \
 	$(subst -Wmissing-declarations,,\
 	$(subst -Wmissing-parameter-type,,\
 	$(subst -Wold-style-declaration,,\
-	$(subst -Wmissing-prototypes,,$(AM_CPPFLAGS@VGCONF_PLATFORM_PRI_CAPS@) $(AM_CFLAGS_PSO_@VGCONF_PLATFORM_PRI_CAPS@))))))\
+	$(subst -Wmissing-prototypes,,$(AM_CPPFLAGS@VGCONF_PLATFORM_PRI_CAPS@) $(VERROU_CLIENT_LIB_CFLAGS))))))\
 	-I../include
-libverrouTask_so_LDFLAGS      = -static-libstdc++ $(PRELOADTASK)
+libverrouTask_so_LDFLAGS      = -static-libstdc++ $(PRELOADTASK) $(VERROU_CLIENT_LIB_LDFLAGS)

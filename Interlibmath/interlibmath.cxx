@@ -25,7 +25,8 @@
 #endif
 
 
-#if defined(USE_VERROU_QUADMATH) || defined(__aarch64__)
+// macOS arm64: long double is binary64, so the rounding error cannot be computed
+#if defined(USE_VERROU_QUADMATH) || (defined(__aarch64__) && !defined(__APPLE__))
 #define INST_VERROU_LIBM
 #endif
 

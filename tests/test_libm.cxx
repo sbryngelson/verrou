@@ -72,7 +72,11 @@ struct functorj0{
     return j0(x);
   }
   float apply(float x)const{
+#ifdef __APPLE__ // no float version in the libm of macOS
+    return (float)j0((double)x);
+#else
     return j0f(x);
+#endif
   }
 };
 
@@ -87,7 +91,11 @@ struct functorj1{
     return j1(x);
   }
   float apply(float x)const{
+#ifdef __APPLE__
+    return (float)j1((double)x);
+#else
     return j1f(x);
+#endif
   }
 };
 

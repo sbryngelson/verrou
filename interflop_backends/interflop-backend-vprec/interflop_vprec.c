@@ -1303,6 +1303,8 @@ void INTERFLOP_VPREC_API(print_header)(void *context){
 }
 
 
+/* Entry points of the dynamically loaded backend (Mach-O has no aliases) */
+#ifndef __APPLE__
 struct interflop_backend_interface_t interflop_init(void *context)
     __attribute__((weak, alias("interflop_vprec_init")));
 
@@ -1311,3 +1313,4 @@ void interflop_pre_init(interflop_panic_t panic, File *stream, void **context)
 
 void interflop_cli(int argc, char **argv, void *context)
     __attribute__((weak, alias("interflop_vprec_cli")));
+#endif

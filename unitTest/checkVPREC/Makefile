@@ -6,6 +6,9 @@ FLAGS=${AVX512FLAG} ${FMAFLAG}  -Wall -O0 -g
 export INSTALLPATH = $(shell bash ../installpath)
 FLAGS += -I$(INSTALLPATH)/include/valgrind
 FLAGS += -Wall -Wno-unused
+ifeq ($(shell uname),Darwin)
+FLAGS += -I../../darwin
+endif
 LDFLAGS=-lm
 
 NBSAMPLE=50

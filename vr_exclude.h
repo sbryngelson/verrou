@@ -40,6 +40,9 @@ void        vr_dumpExcludeSet (const Vr_ExcludeSet* set, const HChar* filename);
 void        vr_loadExcludeSet (Vr_ExcludeSet* set, const HChar* filename);
 void        vr_addObjectIfMatchPattern(Vr_ExcludeSet* set, const HChar* objName);
 void        vr_addPythonSymbols(Vr_ExcludeSet* set);
+#if defined(VGO_darwin)
+void vr_addDarwinObjects(Vr_ExcludeSet* set);
+#endif
 Bool        vr_excludeIRSB(const HChar** fnname, const HChar** objname, Bool* counted);
 
 

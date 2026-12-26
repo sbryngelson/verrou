@@ -5,6 +5,13 @@
 #include <sys/time.h>
 #include <dlfcn.h>
 
+#ifdef __APPLE__
+// No __libc_start_main on macOS: the constructors of the inserted libraries run
+// after the initialization of the C++ library and before main.
+__attribute__((constructor)) static void extendStdoutPrecision(void){
+  std::cout << std::setprecision(17);
+}
+#else
 extern "C" {
   int __libc_start_main(
 			int (*main)(int, char **, char **),
@@ -18,6 +25,7 @@ extern "C" {
     return startMainPtr(main, argc, argv, init, fini, rtld_fini, stack_end);
   }
 }
+#endif
 
 /*
 extern "C" {

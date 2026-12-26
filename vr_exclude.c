@@ -247,6 +247,19 @@ void vr_addObjectIfMatchPattern(Vr_ExcludeSet* set, const HChar* objName){
   }
 }
 
+#if defined(VGO_darwin)
+/* The system libraries of macOS are mapped from the dyld shared cache: they are
+   never opened, so vr_addObjectIfMatchPattern does not see them. */
+void vr_addDarwinObjects(Vr_ExcludeSet* set){
+   const HChar star[]="*";
+   vr_addExclude (set, star, "*/libsystem_m.dylib", False, False);
+   // printf and strtod convert the numbers with floating-point operations
+   vr_addExclude (set, star, "*/libsystem_c.dylib", False, False);
+   vr_addExclude (set, star, "*/libquadmath*.dylib", True, False);
+   vr_addExclude (set, star, "*/libgcc_s*.dylib", True, False);
+}
+#endif
+
 void vr_addPythonSymbols(Vr_ExcludeSet* set){
    const HChar star[]="*";
    //With True False : the symbol are silently excluded

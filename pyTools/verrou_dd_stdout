@@ -27,6 +27,7 @@
 import sys
 import os
 import re
+from pathlib import Path
 
 import dd_config
 import DD_stoch
@@ -64,10 +65,17 @@ class DDstdout(DD_stoch.DDStoch):
             self.stopCmd="stop_soft"
 
     def newLdPreload(self):
-        res="verrouUnbuffered.so"
-        if "LD_PRELOAD" in os.environ:
-            res+=(":"+os.environ["LD_PRELOAD"])
-        return res
+        """environment variable of the preloaded libraries, and its value"""
+        if sys.platform=="darwin":
+            #dyld needs the path of the library
+            name="DYLD_INSERT_LIBRARIES"
+            res=str(Path(__file__).resolve().parent / "../lib/valgrind/verrouUnbuffered.so")
+        else:
+            name="LD_PRELOAD"
+            res="verrouUnbuffered.so"
+        if name in os.environ:
+            res+=(":"+os.environ[name])
+        return {name: res}
 
     def filePathReplace(self,strLine):
         cachePath=self.config_.get_cacheRep()
@@ -149,7 +157,7 @@ class DDstdout(DD_stoch.DDStoch):
         refFile.write("post-apply: nb_instr\n")
         refFile.close()
         res= {"PYTHONUNBUFFERED": "x",
-              "LD_PRELOAD": self.newLdPreload(),
+              **self.newLdPreload(),
               "VERROU_ROUNDING_MODE": self.config_.referenceRounding,
               "VERROU_MCA_MODE": "ieee",
               "VERROU_VPREC_MODE": "ieee",
@@ -244,7 +252,7 @@ class DDstdout(DD_stoch.DDStoch):
 
     def sampleRunEnv(self,dirName):
         res={"PYTHONUNBUFFERED": "x",
-             "LD_PRELOAD": self.newLdPreload(),
+             **self.newLdPreload(),
              "VERROU_IOMATCH_CLR": dirName / "vr_iomatch.txt",
              "VERROU_OUTPUT_IOMATCH_REP": str(dirName / "%DDRUN%"),
              "VERROU_LIBM_NOINST_ROUNDING_MODE":self.config_.referenceRounding,

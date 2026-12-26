@@ -36,10 +36,10 @@ float interflop_fma_binary32(float a, float b, float c) {
   ci = _mm_load_ss(&c);
   di=_mm_fmadd_ss(ai,bi,ci);
   d=_mm_cvtss_f32(di);
-#elif defined(____aarch64__)
+#elif defined(__aarch64__)
   __asm__(
 	  "fmadd %s0, %s1, %s2, %s3":
-	  "=x"(d): "x"(a),"x"(b),"x"(c)
+	  "=w"(d): "w"(a),"w"(b),"w"(c)
 	  );
   #else
 #error("arch missing")
@@ -60,7 +60,7 @@ double interflop_fma_binary64(double a, double b, double c) {
   ci = _mm_load_sd(&c);
   di=_mm_fmadd_sd(ai,bi,ci);
   d=_mm_cvtsd_f64(di);
-#elif defined(____aarch64__)
+#elif defined(__aarch64__)
   const float64x1_t ai=vld1_f64(&a);
   const float64x1_t bi=vld1_f64(&b);
   const float64x1_t ci=vld1_f64(&c);
