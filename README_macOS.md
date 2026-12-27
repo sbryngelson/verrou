@@ -14,12 +14,16 @@ directory `verrou/` of the Valgrind tree, which already contains the Verrou patc
     cd verrou-macos
     git clone -b macos-arm64 https://github.com/sbryngelson/verrou.git verrou
     ./autogen.sh
-    ./configure --enable-only64bit --prefix=$PWD/inst
+    ./configure --enable-only64bit --with-verrou-denorm-hack=all --prefix=$PWD/inst
     make -j6 && make install
 
 Requirements: the command line tools (`xcode-select --install`) or Xcode, and
 autoconf, automake and m4 from Homebrew. If `xcrun --show-sdk-version` fails,
 select a complete Xcode with `DEVELOPER_DIR`.
+
+`--with-verrou-denorm-hack=all` is not the default (`float`). Without it, a product of
+two `double` which underflows becomes NaN about half of the time with the `random`
+rounding modes. The part for `double` is described as experimental in `README.md`.
 
 Tested on an M5 Pro (macOS 27.3) and an M1 Pro (macOS 27.3.1).
 
